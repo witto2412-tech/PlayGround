@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Dino Moto: Shark Space</title>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111f;font-family:Impact,"Arial Black",sans-serif;touch-action:none}
+    body{user-select:none}
+    canvas{display:block;width:100%;height:100%}
+    #hud{position:fixed;inset:0;pointer-events:none;color:white}
+    #brand{position:absolute;top:20px;left:24px;text-shadow:3px 3px 0 #b52f46;font-size:24px;letter-spacing:1px}
+    #brand b{color:#ffcf50}
+    #score{position:absolute;top:18px;right:24px;text-align:right;font-size:23px;text-shadow:2px 2px 0 #172c4e}
+    #score small{display:block;color:#91d7ff;font-family:Arial,sans-serif;font-size:11px;letter-spacing:2px}
+    #health{position:absolute;left:24px;bottom:24px;width:170px;height:14px;border:3px solid #fff;border-radius:10px;background:#242e3f;box-shadow:3px 3px 0 #18243a;overflow:hidden}
+    #healthFill{height:100%;width:100%;background:linear-gradient(90deg,#ff5a61,#ffcf50);transition:width .15s}
+    #combo{position:absolute;right:28px;bottom:35px;text-align:right;color:#ffcf50;font-size:26px;text-shadow:3px 3px 0 #8e2941}
+    #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:radial-gradient(circle at 50% 55%,rgba(21,78,104,.38),rgba(3,8,18,.82));color:#fff;text-align:center}
+    #panel{max-width:580px;padding:20px}
+    .kicker{color:#77dbe8;font-family:Arial,sans-serif;font-weight:900;font-size:12px;letter-spacing:5px}
+    h1{margin:8px 0 4px;font-size:clamp(48px,9vw,92px);line-height:.82;letter-spacing:-3px;text-transform:uppercase;text-shadow:5px 5px 0 #b52f46}
+    h1 span{display:block;color:#ffcf50;font-size:.62em;text-shadow:4px 4px 0 #3d6a94}
+    #sub{margin:18px auto 22px;color:#d4ecf4;font:700 14px/1.5 Arial,sans-serif;max-width:440px}
+    button{border:0;border-radius:4px;background:#ffcf50;color:#17233a;padding:16px 30px;font:900 18px Impact,"Arial Black",sans-serif;letter-spacing:2px;box-shadow:7px 7px 0 #b52f46;cursor:pointer;pointer-events:auto}
+    button:active{transform:translate(3px,3px);box-shadow:4px 4px 0 #b52f46}
+    #touch{position:fixed;inset:auto 0 10px;display:none;justify-content:space-between;padding:0 16px;pointer-events:none}
+    .control{width:72px;height:72px;border:2px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(9,25,43,.48);color:#fff;font:900 25px Arial;pointer-events:auto}
+    #hit{position:fixed;inset:0;border:0 solid rgba(255,91,97,.7);pointer-events:none}
+    @media(pointer:coarse),(max-width:800px){#touch{display:flex}#brand{top:12px;left:14px;font-size:16px}#score{top:12px;right:14px;font-size:18px}#health{bottom:94px;left:14px;width:130px}#combo{bottom:102px;right:14px;font-size:20px}}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="brand"><b>DINO</b> MOTO</div>
+  <div id="score"><small>SCORE</small><span id="scoreValue">000000</span></div>
+  <div id="health"><div id="healthFill"></div></div>
+  <div id="combo"></div>
+</div>
+<div id="hit"></div>
+<div id="overlay"><div id="panel">
+  <div class="kicker">JURASSIC UNIT // 2086</div>
+  <h1>DINO MOTO<span>SHARK INVASION</span></h1>
+  <div id="sub">Ride the wasteland. Fire plasma bolts. Wipe out the finned invaders before they reach the bike.</div>
+  <button id="start">START RAMPAGE</button>
+</div></div>
+<div id="touch"><button class="control" id="left">◀</button><button class="control" id="shoot">●</button><button class="control" id="right">▶</button></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,playing=false,last=0,keys={},time=0,score=0,health=100,combo=0,comboTime=0,shake=0;
+let player={x:0,y:0,w:82,h:50,fire:0,inv:0};
+let enemies=[],bolts=[],particles=[],stars=[];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);player.y=H*.74;if(!player.x)player.x=W/2;stars=[];for(let i=0;i<100;i++)stars.push({x:Math.random()*W,y:Math.random()*H*.72,s:Math.random()*1.8+.3,a:Math.random()});}
+addEventListener('resize',resize);resize();
+function reset(){score=0;health=100;combo=0;comboTime=0;enemies=[];bolts=[];particles=[];player.x=W/2;player.inv=0;player.fire=0;time=0;playing=true;document.getElementById('overlay').style.display='none';}
+document.getElementById('start').onclick=reset;
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '||e.key==='Enter'){if(!playing)reset();e.preventScroll}if(e.key.toLowerCase()==='p')playing=!playing});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function touch(id,key){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.prevent;keys[key]=true});el.addEventListener('pointerup',()=>keys[key]=false);el.addEventListener('pointercancel',()=>()=>keys[key]=false)}
+touch('left','arrowleft');touch('right','arrowright');touch('shoot',' ');
+function spawnEnemy(){const type=Math.random()<.25?'laser':'shark';const r=24+Math.random()*12;enemies.push({x:30+Math.random()*(W-60),y:-50,r,type,vy:70+Math.random()*55+time*.12,phase:Math.random()*6.28,shoot:1+Math.random()*2,hp:type==='laser'?3:2,hit:0})}
+function addParticle(x,y,c,n=8){for(let i=0;i<n;i++){let a=Math.random()*6.28,s=40+Math.random()*180;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5+Math.random(),max:.5+Math.random(),c,s:2+Math.random()*5})}}
+function shoot(){bolts.push({x:player.x,y:player.y-38,vy:-520,r:5,life:1.5});player.fire=.12}
+function circleHit(a,b,r){let dx=a.x-b.x,dy=a.y-b.y;return dx*dx+dy*dy<(r+r)*(r+r)}
+function update(dt){time+=dt;if(comboTime>0)comboTime-=dt;else combo=0;player.inv-=dt;player.fire-=dt;
+ let vx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0);player.x+=vx*360*dt;player.x=Math.max(55,Math.min(W-55,player.x));
+ if((keys[' ']||keys.w||keys.arrowup)&&player.fire<=0)shoot();
+ if(Math.random()<Math.min(.018+.0001*time,.05))spawnEnemy();
+ for(let b of bolts)b.y+=b.vy*dt;
+ bolts=bolts.filter(b=>b.y>-30&&b.life>0);
+ for(let e of enemies){e.y+=e.vy*dt;e.phase+=dt*3;e.shoot-=dt;e.hit-=dt;if(e.shoot<=0&&e.y>20&&e.y<H*.65){e.shoot=1.8+Math.random()*2.5;bolts.push({x:e.x,y:e.y+20,vy:220,r:7,enemy:true})}if(circleHit(e,player,36)){e.dead=true;health-=20;shake=12;player.inv=1.2;addParticle(player.x,player.y,'#ff6a62',18);document.getElementById('hit').style.borderWidth='10px';setTimeout(()=>document.getElementById('hit').style.borderWidth='0',80)}}
+ for(let b of bolts){if(!b.enemy){for(let e of enemies){if(!e.dead&&circleHit(b,e,b.r+e.r)){e.hp--;e.hit=.12;b.life=0;addParticle(b.x,b.y,'#72e7ff',5);if(e.hp<=0){e.dead=true;score+=e.type==='laser'?250:100;combo++;comboTime=2;addParticle(e.x,e.y,e.type==='laser'?'#c885ff':'#73e2aa',18)}}}}else if(player.inv<=0&&circleHit(b,player,25)){b.life=0;health-=10;shake=8;player.inv=.8;addParticle(player.x,player.y,'#ffcf50',10);document.getElementById('hit').style.borderWidth='8px';setTimeout(()=>document.getElementById('hit').style.borderWidth='0',70)}}
+ enemies=enemies.filter(e=>!e.dead&&e.y<H+70);bolts=bolts.filter(b=>b.life>0&&b.y<H+30);
+ for(let p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=180*dt}particles=particles.filter(p=>p.life>0);
+ if(health<=0){health=0;playing=false;document.getElementById('sub').innerHTML=`Final score: <b>${String(score).padStart(6,'0')}</b><br>The sharks own the road—for now.`;document.queryButton=document.getElementById('start');document.queryButton.textContent='RIDE AGAIN';document.getElementById('overlay').style.display='flex'}
+ document.getElementById('scoreValue').textContent=String(score).padStart(6,'0');document.getElementById('healthFill').style.width=health+'%';document.getElementById('combo').textContent=combo>1?combo+'× COMBO':'';
+}
+function poly(points,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fill()}
+function drawBackground(){let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#071326');sky.addColorStop(.62,'#123d56');sky.addColorStop(.63,'#171d2d');sky.addColorStop(1,'#080e1a');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#f1d2a2';ctx.beginPath();ctx.arc(W*.78,H*.15,52,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.12)';ctx.beginPath();ctx.arc(W*.78,H*.15,70,0,7);ctx.fill();
+ for(let s of stars){ctx.globalAlpha=.25+s.a*.75;ctx.fillStyle='#a9efff';ctx.fillRect(s.x,s.y,s.s,s.s)}ctx.globalAlpha=1;
+ ctx.fillStyle='#0d2637';ctx.beginPath();ctx.moveTo(0,H*.61);for(let x=0;x<=W;x+=60){ctx.lineTo(x,H*.61-Math.sin(x*.013)*30-Math.random()*10)}ctx.lineTo(W,H*.64);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#202735';ctx.fillRect(0,H*.64,W,H*.36);ctx.strokeStyle='#40505e';ctx.lineWidth=2;ctx.beginPath();for(let y=H*.69;y<H;y+=35){ctx.moveTo(0,y);ctx.lineTo(W,y)}ctx.stroke();ctx.strokeStyle='#dfbc52';ctx.setLineDash([35,35]);ctx.beginPath();ctx.moveTo(0,H*.76);ctx.lineTo(W,H*.76);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle='#e48a3d';ctx.globalAlpha=.65;for(let i=0;i<18;i++){let x=(i*137-time*35)% (W+100)-50;let y=H*.68+(i%5)*18;ctx.beginPath();ctx.arc(x,y,2+i%3,0,7);ctx.fill()}ctx.globalAlpha=1;
+}
+function drawBike(){ctx.save();ctx.translate(player.x,player.y);if(player.inv>0&&Math.floor(time*12)%2)return ctx.restore();ctx.rotate((keys.arrowleft?-1:keys.arrowright?1:0)*.05);
+ ctx.fillStyle='#1a1a22';ctx.beginPath();ctx.arc(-32,23,24,0,7);ctx.fill();ctx.beginPath();ctx.arc(34,23,24,0,7);ctx.fill();ctx.fillStyle='#7de3ed';ctx.beginPath();ctx.arc(-32,23,10,0,7);ctx.fill();ctx.beginPath();ctx.arc(34,23,10,0,7);ctx.fill();
+ poly([[-48,10],[-28,-6],[28,-8],[48,10],[32,17],[-38,17]],'#d24c45');poly([[-22,-5],[18,-10],[29,3],[-15,4]],'#ffb33b');ctx.fillStyle='#26384a';ctx.fillRect(-10,-24,42,25);poly([[30,-18],[50,-26],[52,-20],[32,-10]],'#cbd3d2');
+ ctx.fillStyle='#55a96d';ctx.beginPath();ctx.ellipse(-18,-30,21,27,.15,0,7);ctx.fill();ctx.fillStyle='#d9c56a';ctx.beginPath();ctx.moveTo(-28,-52);ctx.lineTo(-43,-44);ctx.lineTo(-30,-38);ctx.fill();ctx.fillStyle='#132b34';ctx.beginPath();ctx.arc(-19,-34,3,0,7);ctx.fill();ctx.strokeStyle='#55a96d';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(-16,-42);ctx.lineTo(-5,-56);ctx.stroke();ctx.fillStyle='#17202b';ctx.fillRect(-7,-55,20,6);
+ ctx.restore();}
+function drawShark(e){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(Math.sin(e.phase)*.08+(e.vy<0?0:Math.PI));ctx.fillStyle=e.hit>0?'#fff':'#62bec4';ctx.beginPath();ctx.ellipse(0,0,e.r*1.15,e.r*.72,0,0,7);ctx.fill();poly([[e.r*.5,-2],[e.r*1.7,-e.r*.4],[e.r*.95,e.r*.45]],'#62bec4');poly([[0,-e.r*.6],[-e.r*.1,-e.r*1.25],[e.r*.45,-e.r*.65]],'#74cfd1');ctx.fillStyle='#eef0cf';ctx.beginPath();ctx.moveTo(-e.r*.7,-e.r*.25);ctx.lineTo(-e.r*.2,-e.r*.7);ctx.lineTo(e.r*.25,-e.r*.25);ctx.fill();ctx.fillStyle='#111';ctx.beginPath();ctx.arc(e.r*.55,-e.r*.15,3,0,7);ctx.fill();ctx.strokeStyle='#eee';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-e.r*.9,e.r*.15);ctx.lineTo(-e.r*.45,e.r*.35);ctx.stroke();ctx.restore();}
+function drawLaser(e){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(Math.sin(e.phase)*.12);ctx.fillStyle=e.hit>0?'#fff':'#9b75d4';ctx.beginPath();ctx.ellipse(0,0,e.r,e.r*.55,0,0,7);ctx.fill();ctx.fillStyle='#c69dff';ctx.beginPath();ctx.moveTo(-e.r,-e.r*.1);ctx.lineTo(-e.r*1.6,-e.r*.7);ctx.lineTo(-e.r*.8,e.r*.6);ctx.fill();ctx.fillStyle='#5d377f';ctx.fillRect(-e.r*.2,-e.r*.3,e.r*.5,e.r*.6);ctx.fillStyle='#ffcf50';ctx.beginPath();ctx.arc(e.r*.7,0,5,0,7);ctx.fill();ctx.restore();}
+function draw(){ctx.save();let sx=shake? (Math.random-.5)*shake:0,sy=shake?(Math.random-.5)*shake:0;ctx.translate(sx,sy);shake*=.88;if(shake<.3)shake=0;drawBackground();for(let b of bolts){ctx.fillStyle=b.enemy?'#ff6c79':'#aaf5ff';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();ctx.shadowBlur=0}for(let e of enemies)e.type==='laser'?drawLaser(e):drawShark(e);drawBike();for(let p of particles){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.s,0,7);ctx.fill()}ctx.globalAlpha=1;ctx.restore();}
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;if(playing)update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
